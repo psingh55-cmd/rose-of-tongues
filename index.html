@@ -1,0 +1,656 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Rose of tongues</title>
+<meta name="claude:search" content="A personal love-letter page. It opens on a written message with a Click here button; pressing it starts a song and a 3D rose grows into view, built from the words 'I love you' in over a hundred languages. Drag to rotate, scroll or pinch to zoom, touch a petal to see which language it is. Dark stage, crimson typographic rose, like a word-cloud sculpture.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+/* Layout: one full-bleed stage. Rose centred and turnable, title top-left, pause control top-right, reading caption bottom-centre. */
+:root {
+  --ground: #12060a;
+  --ink: #f8e6ea;
+  --muted: #b9909a;
+  --line: #4a1a26;
+  --accent: #ff7d96;
+  --panel: rgba(18, 6, 10, 0.72);
+  --display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--body); overflow: hidden; }
+.stage { position: relative; height: 100%; overflow: hidden; background: var(--ground); }
+canvas#view { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.head, .caption { opacity: 0; transition: opacity 1.2s ease 1.4s; }
+.stage.live .head, .stage.live .caption { opacity: 1; }
+.now { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); }
+canvas#view.grabbing { cursor: grabbing; }
+
+.head {
+  position: absolute; top: 16px; left: 0; right: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 16px;
+  pointer-events: none;
+}
+.head > * { min-width: 0; }
+h1 {
+  margin: 0; font-family: var(--display); font-weight: 400;
+  font-size: clamp(1.9rem, 5vw, 2.9rem); line-height: 1; letter-spacing: 0.005em;
+  text-wrap: balance;
+}
+.sub { margin: 8px 0 0; font-size: 0.92rem; line-height: 1.45; color: var(--muted); max-width: 30ch; }
+.spin {
+  pointer-events: auto; flex: none;
+  font: 500 0.8rem/1 var(--body); letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; cursor: pointer;
+}
+.spin:hover { border-color: var(--accent); }
+.spin:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tools { display: flex; gap: 8px; flex: none; }
+.tools .spin { min-width: 44px; padding: 10px 14px; text-align: center; }
+.kicker { margin: 0 0 10px; font-size: 0.74rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); }
+
+.caption {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 20px max(16px, env(safe-area-inset-left, 0px));
+  text-align: center; pointer-events: none;
+}
+.reading { min-height: 5.2rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+.reading .name { font-size: 0.74rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+.reading .phrase {
+  font-family: var(--display); font-size: clamp(1.6rem, 5.5vw, 2.6rem); line-height: 1.15;
+  max-width: 100%; overflow-wrap: anywhere; text-wrap: balance;
+}
+.hint { margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); }
+
+.gate {
+  position: fixed; inset: 0; z-index: 50; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  background: var(--ground);
+  padding: 24px max(20px, env(safe-area-inset-right, 0px)) 24px max(20px, env(safe-area-inset-left, 0px));
+}
+.gate-in { max-width: 28rem; }
+.gate-title { margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(2.6rem, 9vw, 4rem); line-height: 1; text-wrap: balance; }
+.gate .sub { margin: 14px auto 28px; max-width: none; }
+.open {
+  font: 500 0.9rem/1 var(--body); letter-spacing: 0.1em; text-transform: uppercase;
+  color: #1a0509; background: var(--accent); border: 0; border-radius: 999px;
+  padding: 16px 30px; cursor: pointer;
+}
+.open:hover { background: #ff93a8; }
+.open:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* Page 1: the message. Page 2: the Click here gate. Then the rose grows into view. */
+.gate { transition: opacity 0.9s ease; animation: page-in 0.8s ease backwards; }
+.gate.leaving, .intro.leaving { opacity: 0; pointer-events: none; }
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+.intro {
+  position: fixed; inset: 0; z-index: 20; overflow-y: auto;
+  background: radial-gradient(120% 80% at 50% 0%, #2a0c16 0%, var(--ground) 62%);
+  transition: opacity 0.9s ease;
+}
+.intro-inner {
+  box-sizing: border-box; min-height: 100%; max-width: 40rem; margin: 0 auto;
+  display: flex; flex-direction: column;
+  padding-left: max(20px, env(safe-area-inset-left, 0px));
+  padding-right: max(20px, env(safe-area-inset-right, 0px));
+}
+.intro-body { margin: auto 0; padding: calc(48px + env(safe-area-inset-top, 0px)) 0 24px; }
+.intro .kicker { margin-bottom: 20px; }
+.lead {
+  margin: 0 0 12px; font-family: var(--display); font-weight: 400;
+  font-size: clamp(1.7rem, 5.4vw, 2.5rem); line-height: 1.15; text-wrap: balance;
+}
+.lines { margin-top: 32px; display: flex; flex-direction: column; gap: 16px; }
+.lines p { margin: 0; max-width: 36rem; font-size: 1.05rem; line-height: 1.7; color: #ecd3d9; }
+.lines em { font-family: var(--display); font-size: 1.2em; color: var(--ink); }
+.sign { margin: 36px 0 0; font-family: var(--display); font-size: 1.5rem; line-height: 1.3; color: var(--muted); }
+.sign span { display: block; font-style: italic; font-size: clamp(2.1rem, 8vw, 3rem); color: var(--accent); }
+.intro-go {
+  position: sticky; bottom: 0; text-align: center;
+  padding: 20px 0 calc(22px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to bottom, rgba(18, 6, 10, 0), var(--ground) 40%);
+}
+.go {
+  font: 500 0.9rem/1 var(--body); letter-spacing: 0.1em; text-transform: uppercase;
+  color: #1a0509; background: var(--accent); border: 0; border-radius: 999px; padding: 16px 38px; cursor: pointer;
+}
+.go:hover { background: #ff93a8; }
+.go:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.go-note { margin: 10px 0 0; font-size: 0.8rem; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .intro, .gate { transition: none; animation: none; } }
+</style>
+
+<div class="gate" id="gate" hidden>
+  <div class="gate-in">
+    <p class="kicker">For Pragya</p>
+    <p class="gate-title">One more thing</p>
+    <p class="sub">Keep the sound on.</p>
+    <button class="open" id="open" type="button">Click here</button>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <canvas id="view" role="img" aria-label="A rotating 3D rose whose petals are covered in the words I love you, written in many languages"></canvas>
+  <header class="head">
+    <div>
+      <p class="kicker">For Pragya</p>
+      <h1>Rose of tongues</h1>
+      <p class="sub">I love you, written in <span class="count">100+</span> languages.</p>
+      <p class="now" id="now" hidden>&#9834; Gehra Hua &middot; Arijit Singh, Armaan Khan</p>
+    </div>
+    <div class="tools">
+      <button class="spin" id="zoomout" type="button" aria-label="Zoom out">&minus;</button>
+      <button class="spin" id="zoomin" type="button" aria-label="Zoom in">+</button>
+      <button class="spin" id="spin" type="button" aria-pressed="false">Stop spin</button>
+      <button class="spin" id="music-btn" type="button" aria-pressed="false" hidden>Music off</button>
+    </div>
+  </header>
+  <section class="caption" aria-live="polite">
+    <div class="reading">
+      <div class="name" id="cap-name">Writing the petals</div>
+      <div class="phrase" id="cap-phrase">I love you</div>
+    </div>
+    <p class="hint" id="cap-hint">Drag to turn. Use + and &minus; to zoom. Tap a petal to read it.</p>
+  </section>
+</div>
+
+<main class="intro" id="intro">
+  <div class="intro-inner">
+    <div class="intro-body">
+      <p class="kicker">For Pragya</p>
+      <p class="lead">Anyone can say I love you, Pragya, and give you flowers.</p>
+      <p class="lead">But this is something unique, made only for you, babe.</p>
+      <div class="lines">
+        <p>I built a rose out of the words <em>I love you</em> in <span class="count">100+</span> languages. Flowers wilt within a week. This one stays for as long as this page does.</p>
+        <p>In every language I could find, those three words mean the same thing I am saying to you.</p>
+        <p>Thank you for loving me, for putting up with me, and for being the best part of my days.</p>
+        <p>Whatever language you speak, I will keep learning to say it to you.</p>
+      </div>
+      <p class="sign">Forever yours,<span>your Gulla</span></p>
+    </div>
+    <div class="intro-go">
+      <button class="go" id="go" type="button">Next</button>
+      <p class="go-note">Turn your sound on</p>
+    </div>
+  </div>
+</main>
+<audio id="song-audio" src="song.mp3" loop preload="auto"></audio>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // [name, language code, "I love you", right-to-left flag]
+  var LANGS = [
+    ['English','en','I love you'],
+    ['Hindi','hi','मुझे तुमसे प्यार है'],
+    ['Bengali','bn','আমি তোমাকে ভালোবাসি'],
+    ['Tamil','ta','நான் உன்னை காதலிக்கிறேன்'],
+    ['Telugu','te','నేను నిన్ను ప్రేమిస్తున్నాను'],
+    ['Marathi','mr','माझं तुझ्यावर प्रेम आहे'],
+    ['Gujarati','gu','હું તને પ્રેમ કરું છું'],
+    ['Kannada','kn','ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ'],
+    ['Malayalam','ml','ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു'],
+    ['Punjabi','pa','ਮੈਨੂੰ ਤੇਰੇ ਨਾਲ ਪਿਆਰ ਹੈ'],
+    ['Odia','or','ମୁଁ ତୁମକୁ ଭଲ ପାଏ'],
+    ['Assamese','as','মই তোমাক ভাল পাওঁ'],
+    ['Urdu','ur','مجھے تم سے محبت ہے',1],
+    ['Nepali','ne','म तिमीलाई माया गर्छु'],
+    ['Sinhala','si','මම ඔබට ආදරෙයි'],
+    ['Bhojpuri','bho','हम तोहसे प्यार करेनी'],
+    ['Maithili','mai','हम अहाँसँ प्रेम करैत छी'],
+    ['Spanish','es','Te amo'],
+    ['French','fr',"Je t'aime"],
+    ['German','de','Ich liebe dich'],
+    ['Italian','it','Ti amo'],
+    ['Portuguese','pt','Eu te amo'],
+    ['Dutch','nl','Ik hou van je'],
+    ['Swedish','sv','Jag älskar dig'],
+    ['Norwegian','no','Jeg elsker deg'],
+    ['Danish','da','Jeg elsker dig'],
+    ['Icelandic','is','Ég elska þig'],
+    ['Finnish','fi','Minä rakastan sinua'],
+    ['Estonian','et','Ma armastan sind'],
+    ['Latvian','lv','Es tevi mīlu'],
+    ['Lithuanian','lt','Aš tave myliu'],
+    ['Polish','pl','Kocham cię'],
+    ['Czech','cs','Miluji tě'],
+    ['Slovak','sk','Ľúbim ťa'],
+    ['Slovenian','sl','Ljubim te'],
+    ['Croatian','hr','Volim te'],
+    ['Serbian','sr','Волим те'],
+    ['Bulgarian','bg','Обичам те'],
+    ['Macedonian','mk','Те сакам'],
+    ['Russian','ru','Я тебя люблю'],
+    ['Ukrainian','uk','Я тебе кохаю'],
+    ['Belarusian','be','Я цябе кахаю'],
+    ['Romanian','ro','Te iubesc'],
+    ['Hungarian','hu','Szeretlek'],
+    ['Albanian','sq','Të dua'],
+    ['Greek','el','Σ’ αγαπώ'],
+    ['Turkish','tr','Seni seviyorum'],
+    ['Azerbaijani','az','Mən səni sevirəm'],
+    ['Georgian','ka','მე შენ მიყვარხარ'],
+    ['Armenian','hy','Ես քեզ սիրում եմ'],
+    ['Hebrew','he','אני אוהב אותך',1],
+    ['Arabic','ar','أنا أحبك',1],
+    ['Persian','fa','دوستت دارم',1],
+    ['Kurdish','ku','Ez te hez dikim'],
+    ['Pashto','ps','زه تا سره مینه لرم',1],
+    ['Tajik','tg','Ман туро дӯст медорам'],
+    ['Uzbek','uz','Seni sevaman'],
+    ['Kazakh','kk','Мен сені сүйемін'],
+    ['Kyrgyz','ky','Мен сени сүйөм'],
+    ['Turkmen','tk','Men seni söýýärin'],
+    ['Mongolian','mn','Би чамд хайртай'],
+    ['Tatar','tt','Мин сине яратам'],
+    ['Uyghur','ug','مەن سېنى ياخشى كۆرىمەن',1],
+    ['Chinese','zh-Hans','我爱你'],
+    ['Chinese (Traditional)','zh-Hant','我愛你'],
+    ['Japanese','ja','愛してる'],
+    ['Korean','ko','사랑해요'],
+    ['Vietnamese','vi','Anh yêu em'],
+    ['Thai','th','ฉันรักเธอ'],
+    ['Lao','lo','ຂ້ອຍຮັກເຈົ້າ'],
+    ['Khmer','km','ខ្ញុំស្រលាញ់អ្នក'],
+    ['Burmese','my','ငါ နင့်ကို ချစ်တယ်'],
+    ['Indonesian','id','Aku cinta kamu'],
+    ['Malay','ms','Saya cinta padamu'],
+    ['Filipino','fil','Mahal kita'],
+    ['Cebuano','ceb','Gihigugma tika'],
+    ['Ilocano','ilo','Ay-ayatenka'],
+    ['Hmong','hmn','Kuv hlub koj'],
+    ['Hawaiian','haw','Aloha au iā ʻoe'],
+    ['Māori','mi','Aroha au ki a koe'],
+    ['Samoan','sm','Ou te alofa ia te oe'],
+    ['Tongan','to','ʻOfa atu'],
+    ['Fijian','fj','Au domoni iko'],
+    ['Tahitian','ty','Ua here vau ia oe'],
+    ['Swahili','sw','Nakupenda'],
+    ['Zulu','zu','Ngiyakuthanda'],
+    ['Xhosa','xh','Ndiyakuthanda'],
+    ['Afrikaans','af','Ek is lief vir jou'],
+    ['Shona','sn','Ndinokuda'],
+    ['Yoruba','yo','Mo nifẹ rẹ'],
+    ['Igbo','ig',"A hụrụ m gị n'anya"],
+    ['Hausa','ha','Ina son ka'],
+    ['Amharic','am','እወድሃለሁ'],
+    ['Somali','so','Waan ku jeclahay'],
+    ['Oromo','om','Si jaalladha'],
+    ['Malagasy','mg','Tiako ianao'],
+    ['Twi','tw','Me dɔ wo'],
+    ['Wolof','wo','Dama la bëgg'],
+    ['Kinyarwanda','rw','Ndagukunda'],
+    ['Setswana','tn','Ke a go rata'],
+    ['Sesotho','st','Kea u rata'],
+    ['Lingala','ln','Nalingi yo'],
+    ['Chichewa','ny','Ndimakukonda'],
+    ['Irish','ga','Tá grá agam duit'],
+    ['Scottish Gaelic','gd','Tha gaol agam ort'],
+    ['Welsh','cy',"Rwy'n dy garu di"],
+    ['Breton','br','Da garout a ran'],
+    ['Basque','eu','Maite zaitut'],
+    ['Catalan','ca',"T'estimo"],
+    ['Galician','gl','Quérote'],
+    ['Occitan','oc',"T'aimi"],
+    ['Corsican','co','Ti tengu caru'],
+    ['Maltese','mt','Inħobbok'],
+    ['Luxembourgish','lb','Ech hunn dech gär'],
+    ['Frisian','fy','Ik hâld fan dy'],
+    ['Latin','la','Te amo'],
+    ['Esperanto','eo','Mi amas vin'],
+    ['Yiddish','yi','איך האב דיך ליב',1],
+    ['Haitian Creole','ht','Mwen renmen ou'],
+    ['Quechua','qu','Munakuyki'],
+    ['Guaraní','gn','Rohayhu'],
+    ['Greenlandic','kl','Asavakkit']
+  ];
+  var N = LANGS.length;
+
+  function $(id) { return document.getElementById(id); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var stage = $('stage'), canvas = $('view');
+  var nameEl = $('cap-name'), phraseEl = $('cap-phrase'), hintEl = $('cap-hint');
+  var spinBtn = $('spin');
+  Array.prototype.forEach.call(document.querySelectorAll('.count'), function (el) { el.textContent = N; });
+
+  // ---- Pages and song. Browsers only play sound after a tap, so the song starts on the first button. ----
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var music = $('song-audio'), musicBtn = $('music-btn'), nowEl = $('now');
+  var musicOn = false, started = false, pageTwo = false, t0 = 0;
+  function syncMusicButton() {
+    musicBtn.textContent = musicOn ? 'Music on' : 'Music off';
+    musicBtn.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
+  }
+  function playMusic() {
+    var p = music.play();
+    if (p && p.then) {
+      p.then(function () { musicOn = true; syncMusicButton(); },
+             function () { musicOn = false; syncMusicButton(); });
+    }
+  }
+  music.addEventListener('loadedmetadata', function () { musicBtn.hidden = false; nowEl.hidden = false; });
+  musicBtn.addEventListener('click', function () {
+    if (musicOn) { music.pause(); musicOn = false; syncMusicButton(); } else { playMusic(); }
+  });
+  syncMusicButton();
+  function leave(el, then) {
+    if (calm) { el.hidden = true; if (then) then(); return; }
+    el.classList.add('leaving');
+    setTimeout(function () { el.hidden = true; if (then) then(); }, 900);
+  }
+  $('go').addEventListener('click', function () {
+    if (pageTwo) return;
+    pageTwo = true;
+    playMusic();
+    leave($('intro'), function () { $('gate').hidden = false; });
+  });
+  $('open').addEventListener('click', function () {
+    if (started) return;
+    started = true;
+    t0 = performance.now();
+    $('stage').classList.add('live');
+    leave($('gate'));
+  });
+
+  function fail(msg) { nameEl.textContent = ''; phraseEl.textContent = ''; hintEl.textContent = msg; }
+  if (typeof THREE === 'undefined') { fail('The 3D library did not load. Check your connection and reload.'); return; }
+
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  } catch (err) { fail('This browser cannot draw 3D graphics here.'); return; }
+  renderer.setClearColor(0x12060a, 1);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  var root = new THREE.Group();
+  scene.add(root);
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.62));
+  var key = new THREE.DirectionalLight(0xfff1ee, 0.95); key.position.set(3, 6, 5); scene.add(key);
+  var rim = new THREE.DirectionalLight(0xff5f7e, 0.45); rim.position.set(-5, 1, -4); scene.add(rim);
+
+  // ---- Text atlas: one row per language, phrase repeated along the row ----
+  var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  var gl = renderer.getContext();
+  var SIZE = Math.min(coarse ? 2048 : 4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+  var ROWS = N;
+  var ROW_PX = SIZE / ROWS;
+  var ROW_WORLD = 0.055;                 // height of one text row in scene units
+  var ATLAS_WORLD = ROWS * ROW_WORLD;    // scene units covered by the whole atlas side
+
+  function buildAtlas() {
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = SIZE;
+    var g = cv.getContext('2d');
+    var fs = Math.round(ROW_PX * 0.62);
+    var FONT = '"Noto Sans","Segoe UI","Nirmala UI","Leelawadee UI","Myanmar Text","Noto Sans Devanagari","Arial Unicode MS",system-ui,sans-serif';
+    var inks = ['#ffd6dd', '#ffa3b4', '#ff7d96', '#ffc0cb', '#ff8fa6'];
+    g.textBaseline = 'middle';
+    for (var r = 0; r < ROWS; r++) {
+      var L = LANGS[r], ph = L[2], rtl = !!L[3];
+      g.fillStyle = (r % 2) ? '#7a102c' : '#6a0d26';
+      g.fillRect(0, r * ROW_PX, SIZE, Math.ceil(ROW_PX) + 1);
+      g.fillStyle = inks[(r * 7) % inks.length];
+      g.font = '500 ' + fs + 'px ' + FONT;
+      g.direction = rtl ? 'rtl' : 'ltr';
+      g.textAlign = rtl ? 'right' : 'left';
+      var w = g.measureText(ph).width, step = w + fs * 1.8;
+      var y = (r + 0.52) * ROW_PX;
+      var shift = ((r * 131) % 97) / 97 * step;
+      var x;
+      if (rtl) { for (x = SIZE + shift; x > -step; x -= step) g.fillText(ph, x, y); }
+      else { for (x = -shift; x < SIZE + step; x += step) g.fillText(ph, x, y); }
+    }
+    return cv;
+  }
+
+  // ---- Petals ----
+  var NP = 60;
+  var petals = [];
+  var bloom = new THREE.Group();
+  bloom.position.y = -0.25;
+  root.add(bloom);
+
+  function shape(s) {                     // petal outline, 0 at the edge, 1 at the widest point
+    var c = 0.62;
+    if (s < c) { var a = (c - s) / c; return 0.3 + 0.7 * Math.sqrt(Math.max(0, 1 - a * a)); }
+    var b = (s - c) / (1 - c);
+    return Math.sqrt(Math.max(0, 1 - b * b));
+  }
+
+  function makePetal(i, material) {
+    var t = i / (NP - 1);
+    var phi = i * 2.39996323;             // golden angle
+    var baseR = 0.04 + 0.78 * Math.pow(t, 0.9);
+    var baseY = -1.0 * Math.pow(t, 1.1);
+    var a0 = 0.06 + 0.6 * Math.pow(t, 1.3);
+    var k = -1.05 + 1.7 * t;
+    if (Math.abs(k) < 0.02) k = k < 0 ? -0.02 : 0.02;
+    var Len = 1.0 + 0.8 * t;
+    var Wmax = 0.3 + 0.55 * t;
+    var cup = 1.3 - 0.8 * t;
+    var er = [Math.cos(phi), Math.sin(phi)];
+    var td = [Math.sin(phi), -Math.cos(phi)];
+
+    var U = 14, V = 22;
+    var pos = [], uv = [], col = [], idx = [];
+    var du = 2 * Wmax / ATLAS_WORLD, dv = Len / ATLAS_WORLD;
+    var u0 = ((i * 0.381966) % 1) * (1 - du);
+    var v0 = Math.min(1 - dv, Math.round(((i * 0.754877) % 1) * (1 - dv) * ROWS) / ROWS);
+
+    for (var j = 0; j <= V; j++) {
+      var s = j / V;
+      var ang = a0 + k * Len * s;
+      var up = (Math.sin(ang) - Math.sin(a0)) / k;
+      var rad = (Math.cos(a0) - Math.cos(ang)) / k;
+      var sh = shape(s);
+      var shade = 0.42 + 0.58 * Math.pow(s, 0.55);
+      for (var m = 0; m <= U; m++) {
+        var uu = (m / U) * 2 - 1;
+        var lat = uu * Wmax * sh;
+        var R = baseR + rad - cup * lat * lat * (0.35 + 0.65 * s)
+              + 0.04 * t * s * s * Math.sin(lat * 7 + i * 1.3);
+        var Y = baseY + up + 0.05 * t * Math.max(0, s - 0.7) * Math.sin(lat * 10 + i);
+        pos.push(er[0] * R + td[0] * lat, Y, er[1] * R + td[1] * lat);
+        uv.push(u0 + du * (0.5 + 0.5 * uu * sh), v0 + dv * s);
+        var edge = 1 - 0.18 * Math.abs(uu) * sh;
+        col.push(shade * edge, shade * edge, shade * edge);
+      }
+    }
+    for (var jj = 0; jj < V; jj++) {
+      for (var mm = 0; mm < U; mm++) {
+        var a = jj * (U + 1) + mm, b = a + 1, c = a + (U + 1), d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    var mesh = new THREE.Mesh(geo, material);
+    bloom.add(mesh);
+    petals.push(mesh);
+  }
+
+  function makeStem() {
+    var green = new THREE.MeshLambertMaterial({ color: 0x2f6b3f });
+    var darkGreen = new THREE.MeshLambertMaterial({ color: 0x24512f, side: THREE.DoubleSide });
+    var stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 3.8, 14), green);
+    stem.position.y = -3.0;
+    root.add(stem);
+
+    var calyx = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 12), darkGreen);
+    calyx.scale.set(1, 0.4, 1);
+    calyx.position.y = -1.32;
+    root.add(calyx);
+
+    var up = new THREE.Vector3(0, 1, 0);
+    for (var k = 0; k < 5; k++) {
+      var a = k / 5 * Math.PI * 2 + 0.3;
+      var dir = new THREE.Vector3(Math.cos(a), -0.25, Math.sin(a)).normalize();
+      var sepal = new THREE.Mesh(new THREE.ConeGeometry(0.11, 1.1, 8), darkGreen);
+      sepal.quaternion.setFromUnitVectors(up, dir);
+      sepal.position.copy(dir).multiplyScalar(0.55).add(new THREE.Vector3(0, -1.3, 0));
+      root.add(sepal);
+    }
+    [[1, -2.3, 0.55], [-1, -2.9, -0.5]].forEach(function (p) {
+      var leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), darkGreen);
+      leaf.scale.set(0.62, 0.04, 0.24);
+      leaf.position.set(p[0] * 0.62, p[1], 0);
+      leaf.rotation.z = p[0] * p[2];
+      root.add(leaf);
+    });
+  }
+
+  // ---- Reading a petal ----
+  var ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  var shownRow = -1;
+  function show(row) {
+    if (row === shownRow) return;
+    shownRow = row;
+    var L = LANGS[row];
+    nameEl.textContent = L[0];
+    phraseEl.textContent = L[2];
+    phraseEl.setAttribute('lang', L[1]);
+    phraseEl.setAttribute('dir', L[3] ? 'rtl' : 'ltr');
+  }
+  function pick(cx, cy) {
+    var r = canvas.getBoundingClientRect();
+    ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    var hits = ray.intersectObjects(petals, false);
+    if (!hits.length || !hits[0].uv) return;
+    var row = Math.floor((1 - hits[0].uv.y) * ROWS);
+    show(clamp(row, 0, N - 1));
+  }
+  var hoverPending = null, hoverRAF = 0;
+  function queueHover(e) {
+    hoverPending = { x: e.clientX, y: e.clientY };
+    if (hoverRAF) return;
+    hoverRAF = requestAnimationFrame(function () {
+      hoverRAF = 0;
+      if (hoverPending) pick(hoverPending.x, hoverPending.y);
+      hoverPending = null;
+    });
+  }
+
+  // ---- Turning and zooming ----
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var yaw = 0.6, pitch = 0.5, spin = 0, idleSpin = 0.0022, auto = !reduce;
+  var zoom = 1, baseDist = 7;
+  var pts = {}, npts = 0, moved = 0, dragging = false, pinch0 = 0, zoom0 = 1;
+
+  function syncSpinButton() {
+    spinBtn.textContent = auto ? 'Stop spin' : 'Spin';
+    spinBtn.setAttribute('aria-pressed', auto ? 'false' : 'true');
+  }
+  spinBtn.addEventListener('click', function () { auto = !auto; syncSpinButton(); });
+  syncSpinButton();
+  $('zoomin').addEventListener('click', function () { zoom = clamp(zoom / 1.2, 0.4, 1.5); });
+  $('zoomout').addEventListener('click', function () { zoom = clamp(zoom * 1.2, 0.4, 1.5); });
+
+  function pinchDist() {
+    var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  canvas.addEventListener('pointerdown', function (e) {
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    npts = Object.keys(pts).length;
+    moved = 0; dragging = true;
+    canvas.classList.add('grabbing');
+    if (npts === 2) { pinch0 = pinchDist(); zoom0 = zoom; }
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = pts[e.pointerId];
+    if (!p) { if (e.pointerType === 'mouse') queueHover(e); return; }
+    var dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (npts === 1) {
+      moved += Math.abs(dx) + Math.abs(dy);
+      yaw += dx * 0.008;
+      pitch = clamp(pitch + dy * 0.006, -0.25, 1.4);
+      spin = dx * 0.005;
+    } else if (npts === 2) {
+      moved += 99;
+      var d = pinchDist();
+      if (pinch0 > 0 && d > 0) zoom = clamp(zoom0 * pinch0 / d, 0.4, 1.5);
+    }
+  });
+  function endPointer(e) {
+    if (!pts[e.pointerId]) return;
+    var tap = npts === 1 && moved < 6;
+    delete pts[e.pointerId];
+    npts = Object.keys(pts).length;
+    if (npts === 0) { dragging = false; canvas.classList.remove('grabbing'); }
+    if (tap && e.type === 'pointerup') pick(e.clientX, e.clientY);
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    zoom = clamp(zoom * Math.exp(e.deltaY * 0.0012), 0.4, 1.5);
+  }, { passive: false });
+  window.addEventListener('keydown', function (e) {
+    if (!started) return;
+    if (e.key === 'ArrowLeft') { yaw -= 0.15; }
+    else if (e.key === 'ArrowRight') { yaw += 0.15; }
+    else if (e.key === 'ArrowUp') { pitch = clamp(pitch - 0.1, -0.25, 1.4); }
+    else if (e.key === 'ArrowDown') { pitch = clamp(pitch + 0.1, -0.25, 1.4); }
+  });
+
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    baseDist = 2.6 / (Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect));
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+  window.addEventListener('resize', resize);
+  resize();
+
+  function frame() {
+    requestAnimationFrame(frame);
+    if (!dragging) {
+      yaw += spin;
+      spin += ((auto ? idleSpin : 0) - spin) * 0.05;
+    }
+    // The rose grows out of nothing, turning as it opens, once the button is pressed.
+    var ap = !started ? 0 : (calm ? 1 : clamp((performance.now() - t0) / 2600, 0, 1));
+    var ease = 1 - Math.pow(1 - ap, 3);
+    root.scale.setScalar(Math.max(0.001, ease));
+    root.rotation.y = yaw + (1 - ease) * 3.2;
+    root.rotation.x = pitch;
+    camera.position.set(0, 0, baseDist * zoom);
+    camera.lookAt(0, 0, 0);
+    renderer.render(scene, camera);
+  }
+
+  // Draw the first frame (empty stage and caption) before the atlas takes a moment to build.
+  setTimeout(function () {
+    var tex = new THREE.CanvasTexture(buildAtlas());
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    var mat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide });
+    for (var i = 0; i < NP; i++) makePetal(i, mat);
+    makeStem();
+    show(0);
+    frame();
+  }, 30);
+})();
+</script>
+
+</body></html>
